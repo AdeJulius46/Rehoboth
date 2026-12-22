@@ -130,3 +130,24 @@ export async function generateSku() {
 export async function getDefaultWarehouse() {
   return db.warehouse.findFirst({ where: { status: "ACTIVE" }, orderBy: { createdAt: "asc" } });
 }
+
+/** The most recent sale lines for this product, newest sale first. */
+export async function getRecentProductSales(productId: string, take = 10) {
+  const items = await db.saleItem.findMany({
+    where: { productId },
+    orderBy: { sale: { date: "desc" } },
+    take,
+    include: { sale: { select: { id: true, number: true, date: true, status: true, customer: { select: { name: true } } } } },
+  });
+
+  return items.map((item) => ({
+    id: item.id,
+    saleId: item.sale.id,
+    saleNumber: item.sale.number,
+    date: item.sale.date,
+    status: item.sale.status,
+    customerName: item.sale.customer.name,
+    quantity: item.quantity,
+    lineTotal: Number(item.lineTotal),
+  }));
+}

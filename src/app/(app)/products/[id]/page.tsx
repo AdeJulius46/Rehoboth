@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { Activity, Package } from "lucide-react";
+import { Package, ShoppingCart } from "lucide-react";
 
 import { auth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
@@ -8,18 +9,30 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNaira } from "@/lib/currency";
-import { getProductById } from "@/features/products/queries";
+import { SALE_STATUS_VARIANT } from "@/lib/constants";
+import { getProductById, getRecentProductSales } from "@/features/products/queries";
 import { ProductDetailActions } from "@/features/products/components/product-detail-actions";
 import { getProductStockMovements } from "@/features/stock-movements/queries";
 import { StockHistory } from "@/features/stock-movements/components/stock-history";
+
+const SALE_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pending",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
   const isAdmin = session?.user?.role === "ADMIN";
 
   const { id } = await params;
-  const [product, stockMovements] = await Promise.all([getProductById(id), getProductStockMovements(id)]);
+  const [product, stockMovements, recentSales] = await Promise.all([
+    getProductById(id),
+    getProductStockMovements(id),
+    getRecentProductSales(id),
+  ]);
 
   if (!product) {
     notFound();
@@ -138,7 +151,42 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         <TabsContent value="sales" className="mt-4">
           <Card className="p-0">
             <div className="p-5">
-              <EmptyState icon={Activity} title="No sales yet" description="Sales will appear here once the Sales module is built." />
+              {recentSales.length === 0 ? (
+                <EmptyState icon={ShoppingCart} title="No sales yet" description="Sales of this product will appear here." />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Sale No</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Quantity</TableHead>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentSales.map((sale) => (
+                      <TableRow key={sale.id}>
+                        <TableCell>
+                          <Link href={`/sales/${sale.saleId}`} className="font-medium text-foreground hover:text-primary hover:underline">
+                            {sale.saleNumber}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{format(sale.date, "MMM d, yyyy")}</TableCell>
+                        <TableCell>{sale.customerName}</TableCell>
+                        <TableCell>
+                          {sale.quantity} {product.unit}
+                        </TableCell>
+                        <TableCell>{formatNaira(sale.lineTotal)}</TableCell>
+                        <TableCell>
+                          <StatusBadge label={SALE_STATUS_LABELS[sale.status]} variant={SALE_STATUS_VARIANT[sale.status]} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </div>
           </Card>
         </TabsContent>

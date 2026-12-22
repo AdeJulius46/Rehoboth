@@ -5,9 +5,20 @@ import { redirect } from "next/navigation";
 
 import { db } from "@/lib/db";
 import { expenseSchema } from "@/features/expenses/schema";
-import { generateExpenseNumber } from "@/features/expenses/queries";
+import { buildExpenseCsv } from "@/features/expenses/csv";
+import {
+  generateExpenseNumber,
+  getExpensesForExport,
+  type ListExpensesParams,
+} from "@/features/expenses/queries";
 
 export type ActionResult = { success: true } | { success: false; error: string };
+
+export async function exportExpensesCsv(
+  filters: Pick<ListExpensesParams, "q" | "status" | "category" | "sortBy" | "sortDir">,
+) {
+  return buildExpenseCsv(await getExpensesForExport(filters));
+}
 
 function parseExpenseForm(formData: FormData) {
   return expenseSchema.safeParse({
