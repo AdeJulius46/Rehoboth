@@ -329,7 +329,14 @@ async function seedSales() {
     const itemCount = faker.number.int({ min: 1, max: Math.min(4, stockRows.length) });
     const chosenStock = faker.helpers.arrayElements(stockRows, itemCount);
 
-    const items: { productId: string; quantity: number; unitPrice: number; discount: number; lineTotal: number }[] = [];
+    const items: {
+      productId: string;
+      quantity: number;
+      unitPrice: number;
+      unitCost: number;
+      discount: number;
+      lineTotal: number;
+    }[] = [];
     for (const stock of chosenStock) {
       const product = productsById.get(stock.productId);
       const maxQty = Math.min(stock.quantity, 10);
@@ -337,7 +344,14 @@ async function seedSales() {
       const quantity = faker.number.int({ min: 1, max: maxQty });
       const unitPrice = Number(product.sellingPrice);
       const discount = faker.helpers.maybe(() => Math.round(unitPrice * 0.05), { probability: 0.2 }) ?? 0;
-      items.push({ productId: product.id, quantity, unitPrice, discount, lineTotal: quantity * unitPrice - discount });
+      items.push({
+        productId: product.id,
+        quantity,
+        unitPrice,
+        unitCost: Number(product.costPrice),
+        discount,
+        lineTotal: quantity * unitPrice - discount,
+      });
     }
     if (items.length === 0) continue;
 

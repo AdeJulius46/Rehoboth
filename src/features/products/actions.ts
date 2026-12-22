@@ -80,9 +80,32 @@ export async function updateProduct(id: string, formData: FormData): Promise<Act
     return { success: false, error: "A product with this code already exists." };
   }
 
+  const current = await db.product.findUnique({ where: { id }, select: { costPrice: true, sellingPrice: true } });
+  if (!current) {
+    return { success: false, error: "Product not found" };
+  }
+
   const { openingStock: _openingStock, ...productData } = parsed.data;
   void _openingStock;
-  await db.product.update({ where: { id }, data: productData });
+
+  const priceChanged =
+    Number(current.costPrice) !== productData.costPrice || Number(current.sellingPrice) !== productData.sellingPrice;
+
+  await db.$transaction(async (tx) => {
+    await tx.product.update({ where: { id }, data: productData });
+    if (priceChanged) {
+      await tx.productPriceChange.create({
+        data: {
+          productId: id,
+          oldCostPrice: current.costPrice,
+          newCostPrice: productData.costPrice,
+          oldSellingPrice: current.sellingPrice,
+          newSellingPrice: productData.sellingPrice,
+          changedById: session.user?.id,
+        },
+      });
+    }
+  });
   revalidatePath("/products");
   revalidatePath(`/products/${id}`);
   redirect(`/products/${id}`);

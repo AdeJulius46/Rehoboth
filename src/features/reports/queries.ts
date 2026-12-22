@@ -7,17 +7,18 @@ function rangeFilter(range: ReportRange) {
 }
 
 /**
- * Cost of the goods sold in the range: each completed sale line's quantity at the
- * product's current cost price. Sale lines don't snapshot cost, so a later cost
- * change shifts past figures.
+ * Cost of the goods sold in the range, at the cost each line was recorded with
+ * when it was sold — so changing a product's cost price later never shifts past
+ * profit. A line saved during a deploy, before cost recording went live, has no
+ * cost of its own and falls back to the product's cost price.
  */
 async function getCostOfGoodsSold(range: ReportRange) {
   const items = await db.saleItem.findMany({
     where: { sale: { status: "COMPLETED", date: rangeFilter(range) } },
-    select: { quantity: true, product: { select: { costPrice: true } } },
+    select: { quantity: true, unitCost: true, product: { select: { costPrice: true } } },
   });
 
-  return items.reduce((sum, item) => sum + item.quantity * Number(item.product.costPrice), 0);
+  return items.reduce((sum, item) => sum + item.quantity * Number(item.unitCost ?? item.product.costPrice), 0);
 }
 
 export async function getDashboardStats(range: ReportRange) {

@@ -56,8 +56,15 @@ export async function createSale(formData: FormData): Promise<ActionResult> {
     }
   }
 
+  const products = await db.product.findMany({
+    where: { id: { in: parsedItems.map((item) => item.productId) } },
+    select: { id: true, costPrice: true },
+  });
+  const costById = new Map(products.map((p) => [p.id, Number(p.costPrice)]));
+
   const lineItems = parsedItems.map((item) => ({
     ...item,
+    unitCost: costById.get(item.productId) ?? 0,
     lineTotal: item.quantity * item.unitPrice - item.discount,
   }));
   const subtotal = lineItems.reduce((sum, item) => sum + item.lineTotal, 0);

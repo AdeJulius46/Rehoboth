@@ -151,3 +151,24 @@ export async function getRecentProductSales(productId: string, take = 10) {
     lineTotal: Number(item.lineTotal),
   }));
 }
+
+/** Every cost/selling price change for this product, newest first. */
+export async function getProductPriceHistory(productId: string) {
+  const changes = await db.productPriceChange.findMany({
+    where: { productId },
+    orderBy: { createdAt: "desc" },
+    include: { changedBy: { select: { name: true } } },
+  });
+
+  return changes.map((change) => ({
+    id: change.id,
+    createdAt: change.createdAt,
+    oldCostPrice: Number(change.oldCostPrice),
+    newCostPrice: Number(change.newCostPrice),
+    oldSellingPrice: Number(change.oldSellingPrice),
+    newSellingPrice: Number(change.newSellingPrice),
+    changedByName: change.changedBy?.name ?? null,
+  }));
+}
+
+export type ProductPriceChangeRow = Awaited<ReturnType<typeof getProductPriceHistory>>[number];

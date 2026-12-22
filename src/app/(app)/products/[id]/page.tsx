@@ -12,7 +12,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNaira } from "@/lib/currency";
 import { SALE_STATUS_VARIANT } from "@/lib/constants";
-import { getProductById, getRecentProductSales } from "@/features/products/queries";
+import { getProductById, getProductPriceHistory, getRecentProductSales } from "@/features/products/queries";
+import { PriceHistory } from "@/features/products/components/price-history";
 import { ProductDetailActions } from "@/features/products/components/product-detail-actions";
 import { getProductStockMovements } from "@/features/stock-movements/queries";
 import { StockHistory } from "@/features/stock-movements/components/stock-history";
@@ -28,10 +29,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const isAdmin = session?.user?.role === "ADMIN";
 
   const { id } = await params;
-  const [product, stockMovements, recentSales] = await Promise.all([
+  const [product, stockMovements, recentSales, priceHistory] = await Promise.all([
     getProductById(id),
     getProductStockMovements(id),
     getRecentProductSales(id),
+    getProductPriceHistory(id),
   ]);
 
   if (!product) {
@@ -99,6 +101,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="sales">Recent Sales</TabsTrigger>
           <TabsTrigger value="stock-history">Stock History</TabsTrigger>
+          <TabsTrigger value="price-history">Price History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-4 space-y-4">
@@ -193,6 +196,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
         <TabsContent value="stock-history" className="mt-4">
           <StockHistory movements={stockMovements} />
+        </TabsContent>
+
+        <TabsContent value="price-history" className="mt-4">
+          <PriceHistory changes={priceHistory} />
         </TabsContent>
       </Tabs>
     </div>
