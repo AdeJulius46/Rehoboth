@@ -48,13 +48,7 @@ export default async function ReportsPage({
         <h2 className="text-2xl font-semibold text-foreground">Report Overview</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ReportPeriodFilter period={range.key} from={toDateKey(range.start)} to={toDateKey(lastDay)} />
-          <ReportExportButton
-            periodLabel={range.label}
-            stats={showNetProfit ? stats : { ...stats, netProfit: undefined }}
-            trend={trend}
-            categories={categoryBreakdown}
-            topProducts={topProducts}
-          />
+          <ReportExportButton period={range.key} from={toDateKey(range.start)} to={toDateKey(lastDay)} />
         </div>
       </div>
 

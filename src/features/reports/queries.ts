@@ -240,3 +240,94 @@ export async function getRecentActivity(limit = 5): Promise<RecentActivityItem[]
 
   return items.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, limit);
 }
+
+export type ProfitRow = {
+  name: string;
+  unitsSold: number;
+  revenue: number;
+  costOfGoods: number;
+  grossProfit: number;
+};
+
+/**
+ * Units, revenue, cost and profit for every product sold in the range, plus the
+ * same rolled up by category. Revenue and cost both come from what was recorded
+ * on each sale line when it was made, so later price changes don't move them.
+ */
+export async function getProfitBreakdown(range: ReportRange) {
+  const items = await db.saleItem.findMany({
+    where: { sale: { status: "COMPLETED", date: rangeFilter(range) } },
+    select: {
+      productId: true,
+      quantity: true,
+      lineTotal: true,
+      unitCost: true,
+      product: { select: { name: true, sku: true, category: true, costPrice: true } },
+    },
+  });
+
+  const byProduct = new Map<string, ProfitRow & { sku: string; category: string }>();
+  const byCategory = new Map<string, ProfitRow>();
+
+  for (const item of items) {
+    const revenue = Number(item.lineTotal);
+    const cost = item.quantity * Number(item.unitCost ?? item.product.costPrice);
+
+    const product = byProduct.get(item.productId) ?? {
+      name: item.product.name,
+      sku: item.product.sku,
+      category: item.product.category,
+      unitsSold: 0,
+      revenue: 0,
+      costOfGoods: 0,
+      grossProfit: 0,
+    };
+    product.unitsSold += item.quantity;
+    product.revenue += revenue;
+    product.costOfGoods += cost;
+    product.grossProfit += revenue - cost;
+    byProduct.set(item.productId, product);
+
+    const category = byCategory.get(item.product.category) ?? {
+      name: item.product.category,
+      unitsSold: 0,
+      revenue: 0,
+      costOfGoods: 0,
+      grossProfit: 0,
+    };
+    category.unitsSold += item.quantity;
+    category.revenue += revenue;
+    category.costOfGoods += cost;
+    category.grossProfit += revenue - cost;
+    byCategory.set(item.product.category, category);
+  }
+
+  const byRevenue = (a: ProfitRow, b: ProfitRow) => b.revenue - a.revenue;
+  return {
+    products: [...byProduct.values()].sort(byRevenue),
+    categories: [...byCategory.values()].sort(byRevenue),
+  };
+}
+
+/** Every cost/selling price change made in the range, oldest first. */
+export async function getPriceChanges(range: ReportRange) {
+  const changes = await db.productPriceChange.findMany({
+    where: { createdAt: rangeFilter(range) },
+    orderBy: { createdAt: "asc" },
+    include: {
+      product: { select: { name: true, sku: true } },
+      changedBy: { select: { name: true } },
+    },
+  });
+
+  return changes.map((change) => ({
+    date: change.createdAt,
+    product: change.product.name,
+    sku: change.product.sku,
+    oldCostPrice: Number(change.oldCostPrice),
+    newCostPrice: Number(change.newCostPrice),
+    oldSellingPrice: Number(change.oldSellingPrice),
+    newSellingPrice: Number(change.newSellingPrice),
+    changedBy: change.changedBy?.name ?? null,
+  }));
+}
