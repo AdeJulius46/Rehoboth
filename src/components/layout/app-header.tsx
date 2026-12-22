@@ -6,8 +6,6 @@ import { Menu } from "lucide-react";
 
 import { NAV_SECTIONS } from "@/lib/constants";
 import { useSidebarMobile } from "@/components/layout/sidebar-context";
-import { NotificationsMenu } from "@/components/layout/notifications-menu";
-import type { NotificationsData } from "@/features/notifications/queries";
 
 const SINGULAR: Record<string, string> = {
   Customers: "Customer",
@@ -42,7 +40,8 @@ function useBreadcrumb(pathname: string) {
   return { root: rootLabel, rootHref: rootItem?.href, trailing: `${singular} Details` };
 }
 
-export function AppHeader({ notifications }: { notifications: NotificationsData }) {
+/** `notifications` is a slot so the layout can stream the bell in without holding up the page. */
+export function AppHeader({ notifications }: { notifications: React.ReactNode }) {
   const pathname = usePathname();
   const { root, rootHref, trailing } = useBreadcrumb(pathname);
   const { setOpen } = useSidebarMobile();
@@ -70,7 +69,7 @@ export function AppHeader({ notifications }: { notifications: NotificationsData 
           <h1 className="truncate text-2xl font-semibold text-foreground">{root}</h1>
         )}
       </div>
-      <NotificationsMenu notifications={notifications} />
+      {notifications}
     </div>
   );
 }

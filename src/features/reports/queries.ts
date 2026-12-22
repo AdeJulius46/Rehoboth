@@ -15,10 +15,23 @@ function rangeFilter(range: ReportRange) {
 async function getCostOfGoodsSold(range: ReportRange) {
   const items = await db.saleItem.findMany({
     where: { sale: { status: "COMPLETED", date: rangeFilter(range) } },
-    select: { quantity: true, unitCost: true, product: { select: { costPrice: true } } },
+    select: { productId: true, quantity: true, unitCost: true },
   });
 
-  return items.reduce((sum, item) => sum + item.quantity * Number(item.unitCost ?? item.product.costPrice), 0);
+  // Only look products up for the rare line without its own cost.
+  const missing = [...new Set(items.filter((item) => item.unitCost === null).map((item) => item.productId))];
+  const fallback = missing.length
+    ? new Map(
+        (await db.product.findMany({ where: { id: { in: missing } }, select: { id: true, costPrice: true } })).map(
+          (p) => [p.id, Number(p.costPrice)],
+        ),
+      )
+    : new Map<string, number>();
+
+  return items.reduce(
+    (sum, item) => sum + item.quantity * (item.unitCost !== null ? Number(item.unitCost) : (fallback.get(item.productId) ?? 0)),
+    0,
+  );
 }
 
 export async function getDashboardStats(range: ReportRange) {
@@ -178,31 +191,43 @@ export async function getRecentSales(limit: number, range: ReportRange) {
   }));
 }
 
+/**
+ * The stock rows at or below their product's reorder level, lowest first. The
+ * comparison runs in the database (Prisma can't compare two columns), so only
+ * `limit` rows come back however large the inventory gets.
+ */
 export async function getLowStockAlerts(limit = 5) {
-  const stock = await db.stock.findMany({
-    include: { product: { select: { id: true, name: true, reorderLevel: true } } },
-  });
+  const rows = await db.$queryRaw<{ id: string; productId: string; name: string; quantity: number }[]>`
+    SELECT s."id", p."id" AS "productId", p."name", s."quantity"
+    FROM "Stock" s
+    JOIN "Product" p ON p."id" = s."productId"
+    WHERE s."quantity" <= p."reorderLevel"
+    ORDER BY s."quantity" ASC, p."name" ASC
+    LIMIT ${limit}
+  `;
 
-  return stock
-    .filter((s) => s.quantity <= s.product.reorderLevel)
-    .sort((a, b) => a.quantity - b.quantity)
-    .slice(0, limit)
-    .map((s) => ({
-      productId: s.product.id,
-      name: s.product.name,
-      quantity: s.quantity,
-      status: s.quantity === 0 ? ("out" as const) : ("low" as const),
-    }));
+  return rows.map((row) => ({
+    ...row,
+    status: row.quantity === 0 ? ("out" as const) : ("low" as const),
+  }));
 }
 
+/** Stock totals counted in the database rather than by loading every stock row. */
 export async function getWarehouseStockSummary() {
-  const stock = await db.stock.findMany({ include: { product: { select: { reorderLevel: true } } } });
+  const [row] = await db.$queryRaw<{ totalItems: bigint; lowStockItems: number; outOfStockItems: number }[]>`
+    SELECT
+      COALESCE(SUM(s."quantity"), 0)::bigint AS "totalItems",
+      (COUNT(*) FILTER (WHERE s."quantity" > 0 AND s."quantity" <= p."reorderLevel"))::int AS "lowStockItems",
+      (COUNT(*) FILTER (WHERE s."quantity" = 0))::int AS "outOfStockItems"
+    FROM "Stock" s
+    JOIN "Product" p ON p."id" = s."productId"
+  `;
 
-  const totalItems = stock.reduce((sum, s) => sum + s.quantity, 0);
-  const lowStockItems = stock.filter((s) => s.quantity > 0 && s.quantity <= s.product.reorderLevel).length;
-  const outOfStockItems = stock.filter((s) => s.quantity === 0).length;
-
-  return { totalItems, lowStockItems, outOfStockItems };
+  return {
+    totalItems: Number(row.totalItems),
+    lowStockItems: row.lowStockItems,
+    outOfStockItems: row.outOfStockItems,
+  };
 }
 
 type RecentActivityItem = { icon: "sale" | "payment" | "product" | "customer"; text: string; date: Date };

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getLowStockAlerts } from "@/features/reports/queries";
 
 export type NotificationsData = {
   lowStock: { id: string; productId: string; name: string; quantity: number; status: "out" | "low" }[];
@@ -21,10 +22,8 @@ export async function getNotifications(): Promise<NotificationsData> {
   const staffSince = new Date();
   staffSince.setDate(staffSince.getDate() - NEW_STAFF_DAYS);
 
-  const [stock, overdueInvoices, recentPayments, recentSales, pendingExpenses, newStaff] = await Promise.all([
-    db.stock.findMany({
-      include: { product: { select: { id: true, name: true, reorderLevel: true } } },
-    }),
+  const [lowStock, overdueInvoices, recentPayments, recentSales, pendingExpenses, newStaff] = await Promise.all([
+    getLowStockAlerts(SECTION_LIMIT),
     db.invoice.findMany({
       where: { dueDate: { lt: new Date() }, status: { not: "PAID" } },
       orderBy: { dueDate: "asc" },
@@ -52,18 +51,6 @@ export async function getNotifications(): Promise<NotificationsData> {
       take: SECTION_LIMIT,
     }),
   ]);
-
-  const lowStock = stock
-    .filter((s) => s.quantity <= s.product.reorderLevel)
-    .sort((a, b) => a.quantity - b.quantity)
-    .slice(0, SECTION_LIMIT)
-    .map((s) => ({
-      id: s.id,
-      productId: s.product.id,
-      name: s.product.name,
-      quantity: s.quantity,
-      status: (s.quantity === 0 ? "out" : "low") as "out" | "low",
-    }));
 
   const overdue = overdueInvoices.map((inv) => ({
     id: inv.id,
